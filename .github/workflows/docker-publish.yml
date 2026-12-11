@@ -55,20 +55,30 @@ jobs:
     name: Deploy to VPS
     runs-on: ubuntu-latest
     needs: build-and-push
+    permissions:
+      contents: read
+      packages: read
 
     steps:
       - name: Execute remote deployment
         uses: appleboy/ssh-action@v1.2.5
         env:
           COMPOSE_SERVICE: ${{ env.COMPOSE_SERVICE }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          envs: COMPOSE_SERVICE
+          envs: COMPOSE_SERVICE,GHCR_TOKEN,GHCR_USER
           script: |
-            set -e
+            set -euo pipefail
             cd /home/ubuntu/projects/Server
+
+            # Log in with this run's short-lived token, so no long-lived credential is kept on the server.
+            echo "$GHCR_TOKEN" | sudo docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            trap 'sudo docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+
             sudo docker compose pull "$COMPOSE_SERVICE"
             sudo docker compose up -d "$COMPOSE_SERVICE"
             sudo docker image prune -f
