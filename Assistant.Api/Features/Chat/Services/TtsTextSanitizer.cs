@@ -12,9 +12,15 @@ public static partial class TtsTextSanitizer
         sanitized = BulletPrefixPattern().Replace(sanitized, "");
         sanitized = MarkdownFormattingCharsPattern().Replace(sanitized, "");
         sanitized = EmojiPattern().Replace(sanitized, "");
-        sanitized = WhitespacePattern().Replace(sanitized, " ");
 
-        return sanitized.Trim();
+        // Lines are joined into one, so a line that doesn't end in punctuation (a list item, a
+        // heading, a paragraph ending in an emoji) gets a period. Without it the voice reads the
+        // lines as one run-on sentence, with no pause between them.
+        var lines = sanitized
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(line => SentenceEndPattern().IsMatch(line) ? line : line + ".");
+
+        return SpacesPattern().Replace(string.Join(' ', lines), " ");
     }
 
     [GeneratedRegex(@"\[([^\]]+)\]\([^)]*\)")]
@@ -41,6 +47,10 @@ public static partial class TtsTextSanitizer
         "|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|\uD83E[\uDD00-\uDFFF]")]
     private static partial Regex EmojiPattern();
 
-    [GeneratedRegex(@"[ \t]*\r?\n[ \t]*|[ \t]{2,}")]
-    private static partial Regex WhitespacePattern();
+    // Punctuation the voice already pauses on, optionally followed by a closing quote or bracket.
+    [GeneratedRegex(@"[.!?…:;,][""'”’)\]]*$")]
+    private static partial Regex SentenceEndPattern();
+
+    [GeneratedRegex(@"\s{2,}")]
+    private static partial Regex SpacesPattern();
 }
